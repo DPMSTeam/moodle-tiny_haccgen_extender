@@ -17,7 +17,7 @@
 /**
  * Version metadata for tiny_haccgen_extender.
  *
- * Release 1.5 — Interactive elements in the Tiny editor.
+ * Release 1.5.3 — Page and search HeyGen avatars, same as the platform plugin.
  * Supports Moodle 4.1 through Moodle 5.3.
  *
  * @package tiny_haccgen_extender
@@ -29,8 +29,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'tiny_haccgen_extender';
-$plugin->version   = 2026093000;
+$plugin->version   = 2026102203;
 $plugin->requires  = 2022112800; // Moodle 4.1.
 $plugin->supported = [401, 503]; // Moodle 4.1 through Moodle 5.3.
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '1.5';
+$plugin->release   = '1.5.3';

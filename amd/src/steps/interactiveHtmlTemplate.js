@@ -32,9 +32,7 @@ import {openResultDialog} from './resultDialog/resultDialog';
 const PURPOSE_KEY = 'interactive_html_generation';
 const DEFAULT_LAYOUT = 'accordion';
 const LAYOUT_IDS = [
-  'accordion', 'tabs', 'faq', 'steps',
-  'glossary', 'timeline', 'comparison', 'callouts',
-  'cards', 'checklist', 'spoiler',
+  'accordion','glossary', 'timeline', 'comparison','cards',
 ];
 
 const LAYOUT_SKETCHES = {
@@ -322,7 +320,7 @@ export const buildInteractiveHtmlTemplateConfig = async ({
     initialData: {
       prompt: (selectionText || '').trim(),
       sectioncount: 'auto',
-      style: 'clean',
+      style: 'colorful',
     },
     buttons: [
       {type: 'cancel', text: btnCancel},
@@ -360,7 +358,7 @@ export const buildInteractiveHtmlTemplateConfig = async ({
             {
               element_type: selectedLayout,
               section_count: data.sectioncount || 'auto',
-              style: data.style || 'clean',
+              style: data.style || 'colorful',
             },
             null,
             2

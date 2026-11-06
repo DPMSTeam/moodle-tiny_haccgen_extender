@@ -349,7 +349,7 @@ const applyNativeFieldConstraints = (api, data) => {
       changed = true;
     }
   } else if (isAiOnly && !nextData.external_details_prompt?.trim()) {
-    nextData.external_details_prompt = 'Watercolor style';
+    nextData.external_details_prompt = '3D Pixar Style';
     changed = true;
   }
 
@@ -739,7 +739,7 @@ export const buildVideoGenerationTemplateConfig = async ({ editor, selectionText
       image_source: 'llm',
       voice_gender: nativeOpts.voice_gender[0]?.id || '',
       style_instructions: '',
-      external_details_prompt: 'Watercolor style',
+      external_details_prompt: '3D Pixar Style',
     }
     : {
       prompt: (selectionText || '').trim(),

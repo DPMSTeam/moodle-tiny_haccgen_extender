@@ -3,7 +3,7 @@
 Tiny editor plugin for Moodle. It adds AI tools inside the editor (summarise, translate, interactive elements, audio, image, video, and more) using the same Subscription Manager backend as HACC Gen.
 
 **Component:** `tiny_haccgen_extender`  
-**Release:** 1.5  
+**Release:** 1.6  
 **Requires:** Moodle 4.1 or later (Tiny editor)  
 **Supported:** Moodle 4.1 through Moodle 5.3
 

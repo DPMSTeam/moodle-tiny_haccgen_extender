@@ -53,6 +53,7 @@ const DEFAULT_PURPOSE_KEYS = [
   'video_generation',
   'image_description',
   'text_recognition',
+  /* 'optimize', */
 ];
 
 const PURPOSE_DEFS = [
@@ -106,8 +107,8 @@ const PURPOSE_DEFS = [
     labelKey: 'purpose_infograph_image_generation_label',
     descriptionKey: 'purpose_infograph_image_generation_desc',
     templates: [
-      { id: 'long', nameKey: 'template_infograph_long', options: { style: 'infographic', infograph_mode: 'long' } },
       { id: 'summarize', nameKey: 'template_infograph_summarize', options: { style: 'infographic', infograph_mode: 'summarize' } },
+      { id: 'long', nameKey: 'template_infograph_long', options: { style: 'infographic', infograph_mode: 'long' } },
     ],
   },
   {
@@ -166,6 +167,34 @@ const PURPOSE_DEFS = [
   },
 ];
 
+const PURPOSE_LABEL_FALLBACK = {
+  summarize: 'Summarize',
+  translate: 'Translate',
+  detailed_description: 'Detailed description',
+  create_audio: 'Create audio',
+  image_generation: 'Image generation',
+  infograph_image_generation: 'Infographic image generation',
+  interactive_html_generation: 'Interactive elements',
+  avatar_generation: 'Avatar generation',
+  video_generation: 'Video generation',
+  image_description: 'Image description',
+  text_recognition: 'Text recognition',
+};
+
+const safeGetString = async (key, fallback) => {
+  try {
+    return await getString(key, component);
+  } catch (e) {
+    return fallback;
+  }
+};
+
+const escapeHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
 const localizePurposeDefs = async () => {
   const keySet = new Set();
   PURPOSE_DEFS.forEach((purpose) => {
@@ -176,16 +205,21 @@ const localizePurposeDefs = async () => {
 
   const keys = Array.from(keySet);
   const requests = keys.map((key) => ({ key, component }));
-  const values = await getStrings(requests);
-  const byKey = new Map(keys.map((key, idx) => [key, values[idx]]));
+  let byKey = new Map();
+  try {
+    const values = await getStrings(requests);
+    byKey = new Map(keys.map((key, idx) => [key, values[idx]]));
+  } catch (e) {
+    byKey = new Map();
+  }
 
   return PURPOSE_DEFS.map((purpose) => ({
     ...purpose,
-    label: byKey.get(purpose.labelKey) || '',
+    label: byKey.get(purpose.labelKey) || PURPOSE_LABEL_FALLBACK[purpose.key] || purpose.key,
     description: byKey.get(purpose.descriptionKey) || '',
     templates: (purpose.templates || []).map((template) => ({
       ...template,
-      name: byKey.get(template.nameKey) || '',
+      name: byKey.get(template.nameKey) || template.id,
     })),
   }));
 };
@@ -217,6 +251,33 @@ const renderTemplateHtml = async (templatename, context) => {
     Templates.runTemplateJS(rendered.js);
   }
   return rendered.html;
+};
+
+const buildPurposeGalleryHtml = (toolslabel, selectpurposehelp, cards) => {
+  const buttons = (cards || []).map((card) => `
+    <button type="button" class="dp-ai-menuItem" data-purpose="${escapeHtml(card.key)}">
+      <span class="dp-ai-icon" aria-hidden="true">${card.iconsvg || ''}</span>
+      <span class="dp-ai-menuItem__body">
+        <span class="dp-ai-menuItem__title">${escapeHtml(card.label)}</span>
+        <span class="dp-ai-menuItem__desc">${escapeHtml(card.description)}</span>
+      </span>
+      <span class="dp-ai-chevron" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+          <path d="M10 7l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+    </button>
+  `).join('');
+
+  return `
+    <div class="dp-ai-wrap">
+      <div class="dp-ai-hero">
+        <div class="dp-ai-title">${escapeHtml(toolslabel)}</div>
+        <p class="dp-ai-sub">${escapeHtml(selectpurposehelp)}</p>
+      </div>
+      <div class="dp-ai-grid" role="list">${buttons}</div>
+    </div>
+  `;
 };
 
 const getTopDialogEl = () => {
@@ -304,7 +365,7 @@ const attachStep1GalleryHandlers = (editor, loadingMsg, onPurposePicked) => {
             await onPurposePicked(purposeKey, removeGlobalLoader);
           } catch (err) {
             removeGlobalLoader();
-            const title = await getString('modal_title', component);
+            const title = await safeGetString('modal_title', 'HACC Gen extender');
             await moodleAlert(title, toAlertText(err));
           }
         })();
@@ -404,20 +465,94 @@ const getPurposeIconSvg = (key) => {
 };
 
 const buildStep1Config = async (editor, purposeDefs) => {
-  const title = await getString('modal_title', component);
-  const btnCancel = await getString('btn_cancel', component);
-  const menuTools = await getString('menu_tools', component);
-  const selectPurposeHelp = await getString('select_purpose_to_load_templates', component);
-  const purposeGallery = await renderTemplateHtml('purpose-gallery', {
-    toolslabel: menuTools,
-    selectpurposehelp: selectPurposeHelp,
-    cards: purposeDefs.map((p) => ({
-      key: p.key,
-      label: p.label,
-      description: p.description,
-      iconsvg: getPurposeIconSvg(p.key),
-    })),
-  });
+  const title = await safeGetString('modal_title', 'HACC Gen extender');
+  const btnCancel = await safeGetString('btn_cancel', 'Cancel');
+  const menuTools = await safeGetString('menu_tools', 'HACC Gen tools');
+  const selectPurposeHelp = await safeGetString(
+    'select_purpose_to_load_templates',
+    'Select a purpose to load templates.'
+  );
+  const cards = purposeDefs.map((p) => ({
+    key: p.key,
+    label: p.label,
+    description: p.description,
+    iconsvg: getPurposeIconSvg(p.key),
+  }));
+  
+
+const categoryDefinitions = [
+    {
+        class: 'text',
+        label: 'Text Generation',
+        description: 'Create and transform learning content.',
+        keys: [
+            'summarize',
+            'translate',
+            'detailed_description',
+            'interactive_html_generation',
+            'text_recognition',
+            'image_description',
+        ],
+    },
+    {
+        class: 'image',
+        label: 'Image Generation',
+        description: 'Create visual resources for learning.',
+        keys: ['image_generation', 'infograph_image_generation'],
+    },
+    {
+        class: 'audio',
+        label: 'Audio Generation',
+        description: 'Create audio content for learning.',
+        keys: ['create_audio'],
+    },
+    {
+        class: 'video',
+        label: 'Video Generation',
+        description: 'Create videos and avatars.',
+        keys: ['video_generation', 'avatar_generation'],
+    },
+];
+
+
+const categories = categoryDefinitions.map((category) => ({
+    ...category,
+    cards: purposeDefs
+        .filter((purpose) => category.keys.includes(purpose.key))
+        .map((purpose) => ({
+            key: purpose.key,
+            label: purpose.label,
+            description: purpose.description,
+            iconsvg: getPurposeIconSvg(purpose.key),
+        })),
+})).filter((category) => category.cards.length > 0);
+
+const haccgenlogo = M.util.image_url(
+    'haccgen-logo',
+    'tiny_haccgen_extender'
+);
+
+let purposeGallery = '';
+
+try {
+    purposeGallery = await renderTemplateHtml('purpose-gallery', {
+        toolslabel: menuTools,
+        selectpurposehelp: selectPurposeHelp,
+        categories,
+        haccgenlogo,
+    });
+} catch (e) {
+    purposeGallery = buildPurposeGalleryHtml(
+        menuTools,
+        selectPurposeHelp,
+        purposeDefs.map((purpose) => ({
+            key: purpose.key,
+            label: purpose.label,
+            description: purpose.description,
+            iconsvg: getPurposeIconSvg(purpose.key),
+        }))
+    );
+}
 
   return {
     title,
@@ -443,6 +578,7 @@ const buildStep2Config = async (editor, purposeDefs, selectionText, purposeKey, 
   const title = await getString('modal_title', component);
   const fieldOptions = await getString('field_options', component);
   const fieldPrompt = await getString('field_prompt', component);
+  const placeholderScenarioPrompt = await getString('placeholder_create_scenario_prompt', component);
   const errPromptRequired = await getString('err_prompt_required', component);
   const btnRun = await getString('btn_run', component);
   const btnCancel = await getString('btn_cancel', component);
@@ -487,6 +623,7 @@ const buildStep2Config = async (editor, purposeDefs, selectionText, purposeKey, 
           type: 'textarea',
           name: 'prompt',
           label: fieldPrompt,
+          placeholder: placeholderScenarioPrompt,
         },
         {
           type: 'textarea',
@@ -572,20 +709,11 @@ const buildStep2Config = async (editor, purposeDefs, selectionText, purposeKey, 
 };
 
 export const openModal = async (editor) => {
- /* const title = await getString('modal_title', component);
-  const errNoSelection = await getString('err_no_selection', component);
-*/
   const selectionHtml = editor.selection.getContent({ format: 'html' }) || '';
   const selectionText = sanitizeText(selectionHtml);
-/*
-  if (!selectionText) {
-    await moodleAlert(title, errNoSelection);
-    return;
-  }
-*/
   const localizedPurposeDefs = await localizePurposeDefs();
   const purposeDefs = buildAllowedPurposeDefs(editor, localizedPurposeDefs);
-  const loadingOpeningMsg = await getString('loading_opening_tool', component);
+  const loadingOpeningMsg = await safeGetString('loading_opening_tool', 'Opening…');
 
   const openStep1 = async () => {
     const cfg1 = await buildStep1Config(editor, purposeDefs);
@@ -681,10 +809,15 @@ export const openModal = async (editor) => {
       if (typeof removeGlobalLoader === 'function') {
         removeGlobalLoader();
       }
-      const title = await getString('modal_title', component);
+      const title = await safeGetString('modal_title', 'HACC Gen extender');
       await moodleAlert(title, toAlertText(e));
     }
   };
 
-  await openStep1();
+  try {
+    await openStep1();
+  } catch (e) {
+    const title = await safeGetString('modal_title', 'HACC Gen extender');
+    await moodleAlert(title, toAlertText(e) || 'Unable to open the tool.');
+  }
 };

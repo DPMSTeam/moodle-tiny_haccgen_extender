@@ -29,8 +29,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'tiny_haccgen_extender';
-$plugin->version   = 2026110600;
+$plugin->version   = 2026121400;
 $plugin->requires  = 2022112800; // Moodle 4.1.
 $plugin->supported = [401, 503]; // Moodle 4.1 through Moodle 5.3.
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '1.6';
+$plugin->release   = '1.7';

@@ -28,14 +28,32 @@ import {makeRequest} from '../repository';
 import {component} from '../common';
 import {showLoadingOverlay} from '../loadingOverlay';
 import {openResultDialog} from './resultDialog/resultDialog';
+import {
+  LINK_BUTTON_TYPE,
+  loadLinkTargets,
+  loadLinkButtonStrings,
+  linkButtonFields,
+  linkButtonInitialData,
+  refreshLinkButtonForm,
+  linkButtonHtmlFromForm,
+  insertLinkButton,
+} from './linkButton';
 
 const PURPOSE_KEY = 'interactive_html_generation';
 const DEFAULT_LAYOUT = 'accordion';
 const LAYOUT_IDS = [
-  'accordion','glossary', 'timeline', 'comparison','cards',
+  'accordion','glossary', 'timeline', 'comparison',
+  'cards', LINK_BUTTON_TYPE,
 ];
 
 const LAYOUT_SKETCHES = {
+  [LINK_BUTTON_TYPE]: `
+    <svg viewBox="0 0 48 36" width="48" height="36" fill="none" aria-hidden="true">
+      <rect x="4" y="10" width="40" height="16" rx="8" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M12 18h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M32 14l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  `,
   accordion: `
     <svg viewBox="0 0 48 36" width="48" height="36" fill="none" aria-hidden="true">
       <rect x="2" y="3" width="44" height="9" rx="2" stroke="currentColor" stroke-width="1.6"/>
@@ -172,11 +190,11 @@ const reopenCompose = async ({editor, selectionText, goBack, initialLayout}) => 
     goBack,
     initialLayout,
   });
-  editor.windowManager.open(cfg);
+  const dialogApi = editor.windowManager.open(cfg);
   if (cfg && typeof cfg.__dpAfterOpen === 'function') {
     window.setTimeout(() => {
       try {
-        cfg.__dpAfterOpen();
+        cfg.__dpAfterOpen(dialogApi);
       } catch (err) {}
     }, 0);
   }
@@ -215,6 +233,8 @@ export const buildInteractiveHtmlTemplateConfig = async ({
   const placeholderPrompt = await getString('placeholder_interactive_html_prompt', component);
   const errPromptRequired = await getString('err_prompt_required', component);
   const errLayoutRequired = await getString('err_interactive_layout_required', component);
+  const linkStrings = await loadLinkButtonStrings();
+  const activities = await loadLinkTargets(editor, linkStrings);
 
   const layoutLabels = {};
   const layoutHints = {};
@@ -253,88 +273,153 @@ export const buildInteractiveHtmlTemplateConfig = async ({
     Templates.runTemplateJS(galleryRender.js);
   }
 
-  const bindPicker = () => bindLayoutPicker(
-    () => selectedLayout,
-    (next) => {
-      selectedLayout = next;
-    }
-  );
-
-  return {
-    title: `${title}: ${purposeLabel}`,
-    size: 'large',
-    body: {
-      type: 'panel',
-      items: [
-        {
-          type: 'htmlpanel',
-          name: 'interactiveHead',
-          html: headerRender.html,
-        },
-        {
-          type: 'bar',
-          items: [
-            {type: 'button', name: 'back', text: btnBack, buttonType: 'secondary'},
-          ],
-        },
-        {
-          type: 'htmlpanel',
-          name: 'layoutgallery',
-          html: galleryRender.html,
-        },
-        {
-          type: 'textarea',
-          name: 'prompt',
-          label: fieldPrompt,
-          placeholder: placeholderPrompt,
-        },
-        {
-          type: 'grid',
-          columns: 2,
-          items: [
-            {
-              type: 'selectbox',
-              name: 'sectioncount',
-              label: fieldSections,
-              items: [
-                {value: 'auto', text: optionAuto},
-                {value: '3', text: '3'},
-                {value: '4', text: '4'},
-                {value: '5', text: '5'},
-                {value: '6', text: '6'},
-              ],
-            },
-            {
-              type: 'selectbox',
-              name: 'style',
-              label: fieldStyle,
-              items: [
-                {value: 'clean', text: optionClean},
-                {value: 'colorful', text: optionColorful},
-              ],
-            },
-          ],
-        },
-      ],
-    },
-    initialData: {
+  // The dialog API, kept so that picking "Link button" can redraw the form (redial).
+  let dialogApi = null;
+  const isLinkButton = () => selectedLayout === LINK_BUTTON_TYPE;
+  // Values typed so far, carried over when the form is redrawn.
+  const values = Object.assign(
+    {
       prompt: (selectionText || '').trim(),
       sectioncount: 'auto',
       style: 'colorful',
     },
-    buttons: [
-      {type: 'cancel', text: btnCancel},
-      {type: 'custom', name: 'generate', text: btnRun, primary: true},
-    ],
-    onOpen: () => {
-      bindPicker();
+    linkButtonInitialData(linkStrings, selectionText, activities)
+  );
+
+  const aiFields = [
+    {
+      type: 'grid',
+      columns: 2,
+      items: [
+        {
+          type: 'selectbox',
+          name: 'sectioncount',
+          label: fieldSections,
+          items: [
+            {value: 'auto', text: optionAuto},
+            {value: '3', text: '3'},
+            {value: '4', text: '4'},
+            {value: '5', text: '5'},
+            {value: '6', text: '6'},
+          ],
+        },
+        {
+          type: 'selectbox',
+          name: 'style',
+          label: fieldStyle,
+          items: [
+            {value: 'clean', text: optionClean},
+            {value: 'colorful', text: optionColorful},
+          ],
+        },
+      ],
     },
-    __dpAfterOpen: () => {
-      bindPicker();
+  ];
+  const aiKeys = ['prompt', 'sectioncount', 'style'];
+  const linkKeys = ['prompt', 'linktext', 'linktarget', 'customurl', 'linkstyle', 'linkcolor'];
+
+  // Body, data and buttons for the current layout. The link button is built from the form,
+  // not from a prompt, so the prompt box is disabled while it is selected.
+  const buildSpecParts = () => {
+    const link = isLinkButton();
+    const keys = link ? linkKeys : aiKeys;
+    return {
+      body: {
+        type: 'panel',
+        items: [
+          {
+            type: 'htmlpanel',
+            name: 'interactiveHead',
+            html: headerRender.html,
+          },
+          {
+            type: 'bar',
+            items: [
+              {type: 'button', name: 'back', text: btnBack, buttonType: 'secondary'},
+            ],
+          },
+          {
+            type: 'htmlpanel',
+            name: 'layoutgallery',
+            html: galleryRender.html,
+          },
+          {
+            type: 'textarea',
+            name: 'prompt',
+            label: link ? `${fieldPrompt} (${linkStrings.linkbutton_prompt_disabled})` : fieldPrompt,
+            placeholder: placeholderPrompt,
+            enabled: !link,
+          },
+          ...(link ? linkButtonFields(linkStrings, activities) : aiFields),
+        ],
+      },
+      initialData: Object.fromEntries(keys.map((k) => [k, values[k]])),
+      buttons: [
+        {type: 'cancel', text: btnCancel},
+        link
+          ? {type: 'custom', name: 'insertlink', text: linkStrings.linkbutton_insert, primary: true}
+          : {type: 'custom', name: 'generate', text: btnRun, primary: true},
+      ],
+    };
+  };
+
+  const afterRender = (api) => {
+    if (api) {
+      dialogApi = api;
+    }
+    bindPicker();
+    if (dialogApi && isLinkButton()) {
+      if (typeof dialogApi.setEnabled === 'function') {
+        dialogApi.setEnabled('prompt', false);
+      }
+      refreshLinkButtonForm(dialogApi, activities);
+    }
+  };
+
+  const bindPicker = () => bindLayoutPicker(
+    () => selectedLayout,
+    (next) => {
+      const wasLink = isLinkButton();
+      selectedLayout = next;
+      if (dialogApi && wasLink !== isLinkButton()) {
+        Object.assign(values, dialogApi.getData());
+        dialogApi.redial({...spec, ...buildSpecParts()});
+        afterRender(dialogApi);
+      }
+    }
+  );
+
+  const spec = {
+    title: `${title}: ${purposeLabel}`,
+    size: 'large',
+    ...buildSpecParts(),
+    onOpen: () => {
+      afterRender(null);
+    },
+    __dpAfterOpen: (api) => {
+      afterRender(api);
+    },
+    onChange: (api) => {
+      dialogApi = api;
+      if (isLinkButton()) {
+        refreshLinkButtonForm(api, activities);
+      }
     },
     onAction: (api, details) => {
+      dialogApi = api;
       if (details.name === 'back') {
         goBack(api);
+        return;
+      }
+      if (details.name === 'insertlink') {
+        (async () => {
+          const html = await linkButtonHtmlFromForm(api, linkStrings, activities);
+          if (!html) {
+            return;
+          }
+          api.close();
+          insertLinkButton(editor, html);
+        })();
         return;
       }
       if (details.name !== 'generate') {
@@ -410,4 +495,6 @@ export const buildInteractiveHtmlTemplateConfig = async ({
       })();
     },
   };
+
+  return spec;
 };

@@ -22,6 +22,7 @@
  */
 
 import { escapeHtml } from './utils';
+import { inlineInteractiveStyles } from '../inlineStyles';
 
 const normalizeMediaUrl = (url) => String(url || '').replace(/&amp;/gi, '&');
 
@@ -236,7 +237,8 @@ export const replaceWithVideoHtml = (editor, url, tracks = []) => {
  * @returns {void}
  */
 export const insertInteractiveHtml = (editor, html) => {
-  const fragment = String(html || '').trim();
+  // Colours go inline: TinyMCE drops <style> blocks when it saves the content.
+  const fragment = inlineInteractiveStyles(String(html || '').trim());
   if (!fragment) {
     return;
   }
@@ -251,7 +253,8 @@ export const insertInteractiveHtml = (editor, html) => {
  * @returns {void}
  */
 export const replaceWithInteractiveHtml = (editor, html) => {
-  const fragment = String(html || '').trim();
+  // Colours go inline: TinyMCE drops <style> blocks when it saves the content.
+  const fragment = inlineInteractiveStyles(String(html || '').trim());
   if (!fragment) {
     return;
   }
@@ -267,7 +270,8 @@ export const replaceWithInteractiveHtml = (editor, html) => {
  * @returns {void}
  */
 export const replaceInteractiveNode = (editor, node, html) => {
-  const fragment = String(html || '').trim();
+  // Colours go inline: TinyMCE drops <style> blocks when it saves the content.
+  const fragment = inlineInteractiveStyles(String(html || '').trim());
   if (!fragment || !node || !node.parentNode || !editor.dom) {
     return;
   }

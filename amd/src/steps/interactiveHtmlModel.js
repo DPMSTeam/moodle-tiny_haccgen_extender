@@ -66,6 +66,9 @@ const parseDoc = (html) => {
   return new DOMParser().parseFromString(String(html || ''), 'text/html');
 };
 
+// Inline styles of a section's box and title, kept so that editing an element keeps its look.
+const styleOf = (el) => (el && el.getAttribute ? (el.getAttribute('style') || '') : '');
+
 const wrapperChildren = (root) => {
   return [...root.children].filter((el) => String(el.tagName).toLowerCase() !== 'style');
 };
@@ -81,6 +84,8 @@ const splitTitleBody = (el) => {
     return {
       title: heading.textContent.trim(),
       body: clone.innerHTML.trim(),
+      itemStyle: styleOf(el),
+      titleStyle: styleOf(heading),
     };
   }
   const strong = el.querySelector(':scope > strong, :scope > b, :scope > p > strong, :scope > p > b');
@@ -93,9 +98,11 @@ const splitTitleBody = (el) => {
     return {
       title: strong.textContent.trim(),
       body: clone.innerHTML.trim(),
+      itemStyle: styleOf(el),
+      titleStyle: styleOf(strong),
     };
   }
-  return {title: '', body: el.innerHTML.trim()};
+  return {title: '', body: el.innerHTML.trim(), itemStyle: styleOf(el), titleStyle: ''};
 };
 
 const parseDetails = (root) => {
@@ -118,6 +125,8 @@ const parseDetails = (root) => {
     return {
       title: summary ? summary.textContent.trim() : '',
       body: clone.innerHTML.trim(),
+      itemStyle: styleOf(el),
+      titleStyle: styleOf(summary),
     };
   });
 };
@@ -144,6 +153,8 @@ const parseTabs = (root) => {
     return {
       title: label ? label.textContent.trim() : '',
       body: panel ? panel.innerHTML.trim() : '',
+      itemStyle: styleOf(panel),
+      titleStyle: styleOf(label),
     };
   });
 };
@@ -155,6 +166,8 @@ const parseChecklist = (root) => {
     return {
       title: clone.textContent.replace(/\s+/g, ' ').trim(),
       body: '',
+      itemStyle: styleOf(label),
+      titleStyle: '',
     };
   });
 };
@@ -182,6 +195,7 @@ export const parseInteractiveHtml = (html, fallbackType = 'accordion') => {
     return empty;
   }
   const root = doc.querySelector('.dp-ai-interactive') || doc.body;
+  const wrapperStyle = root.classList && root.classList.contains('dp-ai-interactive') ? styleOf(root) : '';
   const styleEl = root.querySelector('style');
   const styleHtml = styleEl ? styleEl.outerHTML : '';
   let sections = [];
@@ -199,6 +213,7 @@ export const parseInteractiveHtml = (html, fallbackType = 'accordion') => {
   if (!sections.length) {
     return {
       type,
+      wrapperStyle,
       styleHtml,
       sections: [],
       mode: 'raw',
@@ -207,6 +222,7 @@ export const parseInteractiveHtml = (html, fallbackType = 'accordion') => {
   }
   return {
     type,
+    wrapperStyle,
     styleHtml,
     sections,
     mode: 'sections',
@@ -228,11 +244,21 @@ export const serializeInteractiveHtml = (model) => {
   const style = model.styleHtml || '';
   const prefix = uniquePrefix();
   let inner = '';
+  const attr = (css) => (css ? ` style="${escapeHtml(css)}"` : '');
+  // A section without its own styles (for example one just added) looks like the one before it.
+  let lastItem = '';
+  let lastTitle = '';
+  filled.forEach((s) => {
+    s.itemStyle = s.itemStyle !== undefined ? s.itemStyle : lastItem;
+    s.titleStyle = s.titleStyle !== undefined ? s.titleStyle : lastTitle;
+    lastItem = s.itemStyle;
+    lastTitle = s.titleStyle;
+  });
 
   if (DETAILS_TYPES.includes(type)) {
     inner = filled.map((s) => {
       const title = escapeHtml(String(s.title || '').trim() || 'Section');
-      return `<details><summary>${title}</summary>${s.body || ''}</details>`;
+      return `<details${attr(s.itemStyle)}><summary${attr(s.titleStyle)}>${title}</summary>${s.body || ''}</details>`;
     }).join('');
   } else if (type === 'tabs') {
     inner = filled.map((s, i) => {
@@ -240,23 +266,23 @@ export const serializeInteractiveHtml = (model) => {
       const checked = i === 0 ? ' checked="checked"' : '';
       const title = escapeHtml(String(s.title || '').trim() || ('Tab ' + (i + 1)));
       return `<input type="radio" name="${prefix}" id="${id}"${checked} />` +
-        `<label for="${id}">${title}</label>` +
-        `<div>${s.body || ''}</div>`;
+        `<label for="${id}"${attr(s.titleStyle)}>${title}</label>` +
+        `<div${attr(s.itemStyle)}>${s.body || ''}</div>`;
     }).join('');
   } else if (type === 'checklist') {
     inner = filled.map((s) => {
       const title = escapeHtml(String(s.title || '').trim() || 'Item');
-      return `<label><input type="checkbox" /> ${title}</label>`;
+      return `<label${attr(s.itemStyle)}><input type="checkbox" /> ${title}</label>`;
     }).join('');
   } else {
     inner = filled.map((s) => {
       const title = String(s.title || '').trim();
-      const heading = title ? `<h3>${escapeHtml(title)}</h3>` : '';
-      return `<div>${heading}${s.body || ''}</div>`;
+      const heading = title ? `<h3${attr(s.titleStyle)}>${escapeHtml(title)}</h3>` : '';
+      return `<div${attr(s.itemStyle)}>${heading}${s.body || ''}</div>`;
     }).join('');
   }
 
-  return `<div class="dp-ai-interactive dp-ai-interactive--${type}">${style}${inner}</div>`;
+  return `<div class="dp-ai-interactive dp-ai-interactive--${type}"${attr(model.wrapperStyle)}>${style}${inner}</div>`;
 };
 
 /**

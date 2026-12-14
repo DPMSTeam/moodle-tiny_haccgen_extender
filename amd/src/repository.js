@@ -38,3 +38,11 @@ export const localizeMediaToDraft = (url, itemid, kind = 'media', mime = '') =>
       args: { url, itemid, kind, mime },
     },
   ])[0];
+
+export const fetchCourseActivities = (contextid) =>
+  fetchMany([
+    {
+      methodname: 'tiny_haccgen_extender_course_activities',
+      args: { contextid },
+    },
+  ])[0];

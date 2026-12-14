@@ -35,6 +35,14 @@ $functions = [
         'ajax'        => true,
         'capabilities' => 'tiny/haccgen_extender:use',
     ],
+    'tiny_haccgen_extender_course_activities' => [
+        'classname'   => 'tiny_haccgen_extender\\external\\course_activities',
+        'methodname'  => 'execute',
+        'description' => 'List the activities of the editor\'s course for the Link button element.',
+        'type'        => 'read',
+        'ajax'        => true,
+        'capabilities' => 'tiny/haccgen_extender:use, moodle/course:manageactivities',
+    ],
     'tiny_haccgen_extender_localize_media' => [
         'classname'   => 'tiny_haccgen_extender\\external\\localize_media',
         'methodname'  => 'execute',

@@ -32,6 +32,7 @@ import {
   usesBodyField,
 } from './interactiveHtmlModel';
 import {escapeHtml} from './resultDialog/utils';
+import {isLinkButtonHtml, openLinkButtonEditor} from './linkButton';
 import {
   insertInteractiveHtml,
   replaceWithInteractiveHtml,
@@ -92,10 +93,14 @@ const readModelFromDom = (root, model) => {
   const rawMode = Boolean(rawToggle && rawToggle.checked);
   const cards = [...root.querySelectorAll('[data-role="section"]')];
   const sections = cards.length
-    ? cards.map((card) => {
+    ? cards.map((card, index) => {
       const titleInput = card.querySelector('[data-role="title"]');
       const body = card.querySelector('[data-role="body"]');
+      // Cards are drawn in the order of model.sections; keep each section's colours.
+      const previous = (model.sections || [])[index] || {};
       return {
+        itemStyle: previous.itemStyle,
+        titleStyle: previous.titleStyle,
         title: titleInput ? titleInput.value : '',
         body: body
           ? (body.getAttribute('contenteditable') === 'true' ? body.innerHTML : body.value)
@@ -284,6 +289,11 @@ const bindEditor = (root, state, labels, onChange) => {
  */
 export const openInteractiveHtmlEditor = async (editor, opts = {}) => {
   const html = String(opts.html || '').trim();
+  // A link button has no sections; it reopens its own form.
+  if (opts.replaceNode && isLinkButtonHtml(html)) {
+    await openLinkButtonEditor(editor, {html, replaceNode: opts.replaceNode});
+    return;
+  }
   const fallbackType = String(opts.elementType || '').trim();
   const model = parseInteractiveHtml(html, fallbackType);
   const replaceNode = opts.replaceNode || null;

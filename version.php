@@ -17,7 +17,7 @@
 /**
  * Version metadata for tiny_haccgen_extender.
  *
- * Release 1.6 — Page and search HeyGen avatars, same as the platform plugin.
+ * Release 1.7 — Link button element, {mlang} translation tags, avatar search and sorting.
  * Supports Moodle 4.1 through Moodle 5.3.
  *
  * @package tiny_haccgen_extender

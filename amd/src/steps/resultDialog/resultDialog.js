@@ -33,7 +33,7 @@ import { getAudioFromResult, getImageFromResult, getVideoFromResult, getVideoTra
 import { maybeUploadDataUrlToDraft } from './mediaUpload';
 import { inlineInteractiveStyles } from '../inlineStyles';
 import { localizeMediaToDraft } from '../../repository';
-import { wrapHtmlWithMlang } from '../../mlang';
+import { wrapHtmlWithMlang, toInlineHtml, placeTranslationAtMarker } from '../../mlang';
 import {
   insertBelowSelection,
   insertAudioHtml,
@@ -303,6 +303,22 @@ export const openResultDialog = async (editor, resultText, opts = {}) => {
   // Translated text goes into the editor as {mlang xx}...{mlang} when the user kept that option on.
   const mlangCode = purpose === 'translate' ? String(opts.mlangCode || '') : '';
   const textHtmlForEditor = () => wrapHtmlWithMlang(textToHtml(outputText), mlangCode);
+  // "Replace" with language tags: never put the new {mlang} block inside another one.
+  const replaceSelectionWithTranslation = () => {
+    const marker = 'HACCGENMLANG' + Date.now() + 'X';
+    editor.undoManager.transact(() => {
+      const original = toInlineHtml(editor.selection.getContent({format: 'html'}));
+      editor.selection.setContent(marker);
+      const merged = placeTranslationAtMarker(editor.getContent(), marker, original,
+        toInlineHtml(textToHtml(outputText)), mlangCode);
+      if (merged === null) {
+        throw new Error('The translation could not be placed in the text.');
+      }
+      editor.setContent(merged);
+    });
+    editor.setDirty(true);
+    editor.nodeChanged();
+  };
   Log.debug('[tiny_haccgen_extender:result_dialog] normalized purpose=' + purpose +
     ' outputTextLen=' + (outputText ? String(outputText).length : 0));
 
@@ -680,6 +696,8 @@ export const openResultDialog = async (editor, resultText, opts = {}) => {
               replaceWithInteractiveHtml(editor, interactiveHtml);
             } else if (isVideo && outputText.trim()) {
               replaceWithVideoHtml(editor, outputText.trim(), localizedVideoTracks);
+            } else if (mlangCode) {
+              replaceSelectionWithTranslation();
             } else {
               editor.selection.setContent(textHtmlForEditor());
             }

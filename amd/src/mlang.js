@@ -116,3 +116,70 @@ export const wrapHtmlWithMlang = (html, code) => {
   });
   return tpl.innerHTML;
 };
+
+/**
+ * Inline version of an HTML fragment: paragraphs become lines joined by <br>.
+ *
+ * @param {string} html HTML fragment.
+ * @returns {string}
+ */
+export const toInlineHtml = (html) => {
+  const fragment = String(html || '').trim();
+  if (!fragment) {
+    return '';
+  }
+  const tpl = document.createElement('template');
+  tpl.innerHTML = fragment;
+  const nodes = Array.from(tpl.content.childNodes).filter((n) => n.nodeType !== 3 || n.textContent.trim() !== '');
+  if (nodes.length && nodes.every((n) => n.nodeType === 1 && n.tagName === 'P')) {
+    return nodes.map((n) => n.innerHTML).join('<br>');
+  }
+  return fragment;
+};
+
+/**
+ * Put a translation where a "replace selection" marker is, without nesting {mlang} blocks.
+ *
+ * Language blocks cannot be nested: in {mlang en}..{mlang fr}..{mlang}..{mlang} the first {mlang}
+ * closes the English block and the language switch breaks. So:
+ * - inside an existing {mlang xx} block, the selected text stays and the translation is added
+ *   as its own block right after that block;
+ * - in untagged text, the selected text stays as the default version ({mlang other}) and the
+ *   translation follows it, so both languages can still be shown.
+ *
+ * @param {string} html Editor content with the marker in place of the selection.
+ * @param {string} marker The marker text.
+ * @param {string} originalHtml The selected content (inline HTML).
+ * @param {string} translatedHtml The translation (inline HTML).
+ * @param {string} code Language code of the translation.
+ * @returns {string|null} The new content, or null when the marker is not found.
+ */
+export const placeTranslationAtMarker = (html, marker, originalHtml, translatedHtml, code) => {
+  const content = String(html || '');
+  const at = content.indexOf(marker);
+  if (at < 0) {
+    return null;
+  }
+  const before = content.slice(0, at);
+  const after = content.slice(at + marker.length);
+  const original = String(originalHtml || '');
+  const block = `{mlang ${code}}${translatedHtml}{mlang}`;
+
+  // The last tag before the marker decides: {mlang xx} opens a block, {mlang} closes it.
+  let insideBlock = false;
+  const tags = /\{\s*mlang(\s+[a-z0-9_-]+(?:\s*,\s*[a-z0-9_-]+)*)?\s*\}/gi;
+  let match;
+  while ((match = tags.exec(before)) !== null) {
+    insideBlock = Boolean(match[1]);
+  }
+  if (insideBlock) {
+    const close = /\{\s*mlang\s*\}/i.exec(after);
+    if (close) {
+      const end = close.index + close[0].length;
+      return before + original + after.slice(0, end) + block + after.slice(end);
+    }
+  }
+  const keep = original.replace(/<br\s*\/?>|&nbsp;|\s/gi, '') !== '' ? `{mlang other}${original}{mlang}` : '';
+  return before + keep + block + after;
+};
+
